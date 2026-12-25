@@ -1,10 +1,11 @@
 import { useState } from "react"
-import { useNavigate, Link } from "react-router-dom"
+import { useNavigate, useLocation, Link } from "react-router-dom"
 import { login } from "../services/api"
 import { setToken } from "../services/token"
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation() // state.from: the invite page to go back to
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState(null)
@@ -17,7 +18,7 @@ export default function LoginPage() {
     try {
       const { token } = await login(email, password)
       setToken(token)
-      navigate("/")
+      navigate(location.state?.from ?? "/")
     } catch (err) {
       setError(err.message)
     } finally {
@@ -75,7 +76,7 @@ export default function LoginPage() {
 
         <p style={{ marginTop: "1.5rem", textAlign: "center", color: "#6b7280", fontSize: "0.875rem" }}>
           Don't have an account?{" "}
-          <Link to="/register" style={{ color: "#4F6EF7", fontWeight: "600", textDecoration: "none" }}>
+          <Link to="/register" state={location.state} style={{ color: "#4F6EF7", fontWeight: "600", textDecoration: "none" }}>
             Sign up free
           </Link>
         </p>

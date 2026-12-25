@@ -33,7 +33,7 @@ export default function MyGroupsPage() {
         <h1 style={{ fontSize: "2rem", fontWeight: "800", letterSpacing: "-0.02em", marginBottom: "0.5rem" }}>
           My Groups
         </h1>
-        <p style={{ color: "var(--text-muted)" }}>All groups you've created.</p>
+        <p style={{ color: "var(--text-muted)" }}>Groups you've created or joined.</p>
       </div>
 
       {groups.length === 0 ? (
