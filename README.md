@@ -56,6 +56,7 @@ The schema is built up through migrations in `backend/migrations/`:
 - `add-settlement-confirmations` — confirmation step when settling up
 - `add-donations` — donation tracking
 - `add-account-id-to-groups` — links accounts to groups
+- `add-group-members` — accounts that joined a group with its invite code
 
 ### Adding a new table
 

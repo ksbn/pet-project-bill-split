@@ -14,7 +14,8 @@ vi.mock('../services/groups.js', () => ({
     account_id: 1,
     created_at: new Date().toISOString(),
   }),
-  getGroupByInviteCode: vi.fn().mockResolvedValue(null),
+  canAccessGroup: vi.fn().mockResolvedValue(true),
+  getGroupsForAccount: vi.fn().mockResolvedValue([]),
   getGroupById: vi.fn().mockResolvedValue({
     id: 1,
     name: 'Test Group',

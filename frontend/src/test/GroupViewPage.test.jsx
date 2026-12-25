@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import GroupViewPage from '../pages/GroupViewPage'
+import LoginPage from '../pages/LoginPage'
 
 function renderPage(inviteCode = 'ABC123') {
   return render(
     <MemoryRouter initialEntries={[`/view/${inviteCode}`]}>
       <Routes>
         <Route path="/view/:inviteCode" element={<GroupViewPage />} />
+        <Route path="/groups/:groupId" element={<p>Group page</p>} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/join/:inviteCode" element={<p>Back at the invite</p>} />
+        <Route path="/" element={<p>Home</p>} />
       </Routes>
     </MemoryRouter>
   )
@@ -15,20 +21,20 @@ function renderPage(inviteCode = 'ABC123') {
 
 const baseGroup = { id: 1, name: 'Trip to Spain', invite_code: 'ABC123' }
 const baseUsers = [
-  { id: 1, name: 'Alice', email: 'alice@test.com' },
-  { id: 2, name: 'Bob', email: '' },
+  { id: 1, name: 'Alice' },
+  { id: 2, name: 'Bob' },
 ]
 
-function mockFetchSequence({ group = baseGroup, groupOk = true, users = [], expenses = [], settlements = [] } = {}) {
-  global.fetch = vi.fn()
-    .mockResolvedValueOnce({ ok: groupOk, json: () => Promise.resolve(group) })
-    .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(users) })
-    .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(expenses) })
-    .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(settlements) })
+function mockInviteView({ group = baseGroup, groupOk = true, users = [], expenses = [], settlements = [] } = {}) {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: groupOk,
+    json: () => Promise.resolve({ group, users, expenses, settlements }),
+  })
 }
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('GroupViewPage', () => {
@@ -39,14 +45,14 @@ describe('GroupViewPage', () => {
   })
 
   it('shows group name and invite code once loaded', async () => {
-    mockFetchSequence()
+    mockInviteView()
     renderPage()
     expect(await screen.findByText('Trip to Spain')).toBeInTheDocument()
     expect(screen.getByText('ABC123')).toBeInTheDocument()
   })
 
   it('shows an error message when the invite code is invalid', async () => {
-    mockFetchSequence({ groupOk: false })
+    mockInviteView({ groupOk: false })
     renderPage()
     expect(await screen.findByText('Group not found')).toBeInTheDocument()
   })
@@ -58,32 +64,31 @@ describe('GroupViewPage', () => {
   })
 
   it('shows an empty state when there are no members', async () => {
-    mockFetchSequence({ users: [] })
+    mockInviteView({ users: [] })
     renderPage()
     await screen.findByText('Trip to Spain')
     expect(screen.getByText('No members yet.')).toBeInTheDocument()
   })
 
-  it('lists members with their avatar initial and email', async () => {
-    mockFetchSequence({ users: baseUsers })
+  it('lists members with their avatar initial', async () => {
+    mockInviteView({ users: baseUsers })
     renderPage()
     expect(await screen.findByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('Bob')).toBeInTheDocument()
-    expect(screen.getByText('alice@test.com')).toBeInTheDocument()
     // avatar initials
     expect(screen.getByText('A')).toBeInTheDocument()
     expect(screen.getByText('B')).toBeInTheDocument()
   })
 
   it('shows an empty state when there are no expenses', async () => {
-    mockFetchSequence({ users: baseUsers, expenses: [] })
+    mockInviteView({ users: baseUsers, expenses: [] })
     renderPage()
     await screen.findByText('Trip to Spain')
     expect(screen.getByText('No expenses yet.')).toBeInTheDocument()
   })
 
   it('lists expenses with payer name and per-person share', async () => {
-    mockFetchSequence({
+    mockInviteView({
       users: baseUsers,
       expenses: [{ id: 10, title: 'Dinner', amount: 100, paid_by: 1 }],
     })
@@ -96,7 +101,7 @@ describe('GroupViewPage', () => {
   })
 
   it('shows "unknown" as payer when the paying user cannot be found', async () => {
-    mockFetchSequence({
+    mockInviteView({
       users: baseUsers,
       expenses: [{ id: 11, title: 'Taxi', amount: 20, paid_by: 999 }],
     })
@@ -107,13 +112,13 @@ describe('GroupViewPage', () => {
   })
 
   it('shows "settled up" message when there are no settlements', async () => {
-    mockFetchSequence({ users: baseUsers, settlements: [] })
+    mockInviteView({ users: baseUsers, settlements: [] })
     renderPage()
     expect(await screen.findByText(/everyone is settled up/i)).toBeInTheDocument()
   })
 
   it('lists settlements with amounts', async () => {
-    mockFetchSequence({
+    mockInviteView({
       users: baseUsers,
       settlements: [{ from: 'Bob', to: 'Alice', amount: 45 }],
     })
@@ -124,7 +129,7 @@ describe('GroupViewPage', () => {
   })
 
   it('shows a "Pay via Revolut" link when a settlement has a revolut_link', async () => {
-    mockFetchSequence({
+    mockInviteView({
       users: baseUsers,
       settlements: [{ from: 'Bob', to: 'Alice', amount: 45, revolut_link: 'https://revolut.me/alice' }],
     })
@@ -135,7 +140,7 @@ describe('GroupViewPage', () => {
   })
 
   it('does not show a "Pay via Revolut" link when there is none', async () => {
-    mockFetchSequence({
+    mockInviteView({
       users: baseUsers,
       settlements: [{ from: 'Bob', to: 'Alice', amount: 45 }],
     })
@@ -143,5 +148,47 @@ describe('GroupViewPage', () => {
 
     await screen.findByText(/owes/)
     expect(screen.queryByRole('link', { name: /pay via revolut/i })).not.toBeInTheDocument()
+  })
+
+  it('joins with the token and opens the group', async () => {
+    localStorage.setItem('splitit_token', 'fake-token')
+    mockInviteView()
+    const user = userEvent.setup()
+    renderPage()
+    const button = await screen.findByRole('button', { name: /join to edit/i })
+    global.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(baseGroup) })
+    await user.click(button)
+
+    expect(await screen.findByText('Group page')).toBeInTheDocument()
+    const [url, options] = global.fetch.mock.calls.at(-1)
+    expect(url).toBe('/api/groups/invite/ABC123/join')
+    expect(options.method).toBe('POST')
+    expect(options.headers.Authorization).toBe('Bearer fake-token')
+  })
+
+  it('stays on the page with a message when the login has expired', async () => {
+    localStorage.setItem('splitit_token', 'old-token')
+    mockInviteView()
+    const user = userEvent.setup()
+    renderPage()
+    const button = await screen.findByRole('button', { name: /join to edit/i })
+    global.fetch.mockResolvedValueOnce({ ok: false, status: 401, json: () => Promise.resolve({}) })
+    await user.click(button)
+
+    expect(await screen.findByText(/please log in again/i)).toBeInTheDocument()
+    expect(button).toBeEnabled()
+  })
+
+  it('returns to the invite after logging in', async () => {
+    mockInviteView()
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('link', { name: /log in to join/i }))
+    await user.type(screen.getByPlaceholderText('you@example.com'), 'a@test.com')
+    await user.type(screen.getByPlaceholderText('••••••••'), 'password1')
+    global.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ token: 'new-token' }) })
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+
+    expect(await screen.findByText('Back at the invite')).toBeInTheDocument()
   })
 })

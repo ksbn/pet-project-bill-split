@@ -25,3 +25,38 @@ export async function getGroupById(id) {
   )
   return rows[0] ?? null
 }
+
+// Groups the account created or joined
+export async function getGroupsForAccount(account_id) {
+  const { rows } = await pool.query(
+    `SELECT * FROM groups g
+     WHERE g.account_id = $1
+        OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.account_id = $1)
+     ORDER BY g.created_at DESC`,
+    [account_id]
+  )
+  return rows
+}
+
+export async function canAccessGroup(group_id, account_id) {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM groups g
+     WHERE g.id = $1
+       AND (g.account_id = $2
+        OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.account_id = $2))`,
+    [group_id, account_id]
+  )
+  return rows.length > 0
+}
+
+// Joining twice changes nothing
+export async function joinGroup(invite_code, account_id) {
+  const group = await getGroupByInviteCode(invite_code)
+  if (!group) return null
+  await pool.query(
+    `INSERT INTO group_members (group_id, account_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`,
+    [group.id, account_id]
+  )
+  return group
+}

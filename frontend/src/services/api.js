@@ -48,11 +48,26 @@ export async function getGroup(groupId) {
   return res.json()
 }
 
+// Public read-only view: { group, users, expenses, settlements }
+export async function getInviteView(inviteCode) {
+  const res = await fetch(`${BASE}/groups/invite/${encodeURIComponent(inviteCode)}`)
+  if (!res.ok) throw new Error("Group not found")
+  return res.json()
+}
+
 export async function getGroupByInviteCode(inviteCode) {
-  const res = await fetch(`${BASE}/groups/${inviteCode}`, {
+  const { group } = await getInviteView(inviteCode)
+  return group
+}
+
+// Gives the logged-in account edit access to the group
+export async function joinGroup(inviteCode) {
+  const res = await fetch(`${BASE}/groups/invite/${encodeURIComponent(inviteCode)}/join`, {
+    method: "POST",
     headers: authHeaders(),
   })
-  if (!res.ok) throw new Error("Group not found")
+  if (res.status === 401) throw new Error("Please log in again to join this group.")
+  if (!res.ok) throw new Error("Could not join group. Please try again.")
   return res.json()
 }
 
@@ -76,7 +91,7 @@ export async function addUserToGroup(groupId, userData) {
 }
 
 export async function joinGroupByInviteCode(inviteCode, userData) {
-  const group = await getGroupByInviteCode(inviteCode)
+  const group = await joinGroup(inviteCode)
   const user = await addUserToGroup(group.id, userData)
   return { ...user, group_id: group.id }
 }

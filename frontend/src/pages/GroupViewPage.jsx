@@ -1,31 +1,25 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
-
-const BASE = "/api";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { getInviteView, joinGroup } from "../services/api";
+import { getToken } from "../services/token";
 
 export default function GroupViewPage() {
   const { inviteCode } = useParams();
+  const navigate = useNavigate();
   const [group, setGroup] = useState(null);
   const [users, setUsers] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [settlements, setSettlements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState(null);
 
   useEffect(() => {
     async function loadGroup() {
       try {
-        const groupRes = await fetch(`${BASE}/groups/${inviteCode}`);
-        if (!groupRes.ok) throw new Error("Group not found");
-        const group = await groupRes.json();
+        const { group, users, expenses, settlements } = await getInviteView(inviteCode);
         setGroup(group);
-
-        const [users, expenses, settlements] = await Promise.all([
-          fetch(`${BASE}/groups/${group.id}/users`).then((r) => r.json()),
-          fetch(`${BASE}/groups/${group.id}/expenses`).then((r) => r.json()),
-          fetch(`${BASE}/groups/${group.id}/settlements`).then((r) => r.json()),
-        ]);
-
         setUsers(users);
         setExpenses(expenses);
         setSettlements(settlements);
@@ -37,6 +31,18 @@ export default function GroupViewPage() {
     }
     loadGroup();
   }, [inviteCode]);
+
+  async function handleJoin() {
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const joined = await joinGroup(inviteCode);
+      navigate(`/groups/${joined.id}`);
+    } catch (err) {
+      setJoinError(err.message);
+      setJoining(false);
+    }
+  }
 
   if (loading) return <div className="page" style={{ paddingTop: "3rem", color: "var(--text-muted)" }}>Loading group...</div>;
   if (error) return <div className="page" style={{ paddingTop: "3rem", color: "#c00" }}>{error}</div>;
@@ -51,6 +57,14 @@ export default function GroupViewPage() {
           <span className="label" style={{ margin: 0 }}>Invite code:</span>
           <span className="badge">{group.invite_code}</span>
         </div>
+        {getToken() ? (
+          <button className="btn-primary" onClick={handleJoin} disabled={joining}>
+            {joining ? "Joining..." : "Join to edit"}
+          </button>
+        ) : (
+          <Link to="/login" state={{ from: `/join/${inviteCode}` }}>Log in to join and edit</Link>
+        )}
+        {joinError && <p style={{ color: "#c00", marginTop: "0.5rem", fontSize: "0.9em" }}>{joinError}</p>}
       </div>
 
       {/* Members */}
@@ -68,10 +82,7 @@ export default function GroupViewPage() {
               }}>
                 {user.name.charAt(0).toUpperCase()}
               </div>
-              <div>
-                <div style={{ fontWeight: "600" }}>{user.name}</div>
-                {user.email && <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{user.email}</div>}
-              </div>
+              <div style={{ fontWeight: "600" }}>{user.name}</div>
             </li>
           ))}
         </ul>
