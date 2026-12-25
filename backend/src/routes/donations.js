@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { getDonations, addDonation } from '../services/donations.js'
+import { requireAuth } from '../middleware/auth.js'
 
 export const donationRoutes = Router()
 
@@ -13,7 +14,7 @@ donationRoutes.get('/', async (_req, res) => {
   }
 })
 
-donationRoutes.post('/', async (req, res) => {
+donationRoutes.post('/', requireAuth, async (req, res) => {
   try {
     const { org_name, org_url, description } = req.body
     if (!org_name || !org_url) {
