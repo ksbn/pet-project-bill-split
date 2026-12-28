@@ -5,6 +5,7 @@ import {
   validateEmail,
   validatePassword,
   validateAmount,
+  validateRevolutLink,
 } from '../utils/validate'
 
 describe('validateGroupName', () => {
@@ -88,5 +89,14 @@ describe('validateAmount', () => {
   })
   it('returns null for amount with 2 decimal places', () => {
     expect(validateAmount('9.99')).toBeNull()
+  })
+})
+
+describe('validateRevolutLink', () => {
+  it.each(['', '  ', null, 'https://revolut.me/alice', ' https://revolut.me/alice '])('accepts %s', (link) => {
+    expect(validateRevolutLink(link)).toBeNull()
+  })
+  it.each(['https://evil.example/alice', 'https://revolut.me.evil.example/a', 'https://revolut.me@evil.example/a', 'http://revolut.me/a', 'https://revolut.me/', 'revolut.me/alice'])('rejects %s', (link) => {
+    expect(validateRevolutLink(link)).toContain('https://revolut.me/')
   })
 })

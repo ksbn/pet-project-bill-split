@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js'
+import { revolutLink } from '../utils/links.js'
 
 export async function getSettlements(group_id) {
   const { rows: users } = await pool.query(
@@ -58,7 +59,8 @@ export async function getSettlements(group_id) {
       from: debtor.name,
       to: creditor.name,
       amount: amount.toFixed(2),
-      revolut_link: creditor.revolut_link ?? null,
+      // Checked again here because older rows were saved without a check
+      revolut_link: revolutLink(creditor.revolut_link),
     })
 
     debtor.amount -= amount

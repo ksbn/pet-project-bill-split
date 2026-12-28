@@ -62,4 +62,10 @@ describe('Donations routes', () => {
     expect(res.status).toBe(400)
     expect(addDonation).not.toHaveBeenCalled()
   })
+
+  it.each(['http://example.org', 'javascript:alert(1)'])('POST rejects the link %s', async (org_url) => {
+    const res = await post(sign('donations-test-secret')).send({ ...org, org_url })
+    expect(res.status).toBe(400)
+    expect(addDonation).not.toHaveBeenCalled()
+  })
 })

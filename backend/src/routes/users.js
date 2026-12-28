@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { addUserToGroup, getUsersByGroup } from "../services/users.js";
+import { revolutLink } from "../utils/links.js";
 
 const router = Router({ mergeParams: true });
 
@@ -13,11 +14,16 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Name is required" });
     }
 
+    const safeLink = revolutLink(revolut_link);
+    if (revolut_link && !safeLink) {
+      return res.status(400).json({ error: "Revolut link must look like https://revolut.me/yourname" });
+    }
+
     const newUser = await addUserToGroup({
       group_id,
       name,
       email,
-      revolut_link
+      revolut_link: safeLink
     });
     return res.status(201).json(newUser);
   } catch (error) {

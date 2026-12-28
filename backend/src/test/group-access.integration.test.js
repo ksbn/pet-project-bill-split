@@ -128,4 +128,19 @@ describe('group access', () => {
     expect((await as('owner', 'get', '/api/groups/my')).body).toHaveLength(1)
     expect((await as('stranger', 'get', '/api/groups/my')).body).toEqual([])
   })
+
+  it('refuses a payment link that is not Revolut, and saves nothing', async () => {
+    const before = await countRows()
+    const res = await as('owner', 'post', `/api/groups/${group.id}/users`,
+      { name: 'Mallory', revolut_link: 'https://revolut.me.evil.example/alice' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toContain('https://revolut.me/')
+    expect(await countRows()).toEqual(before)
+  })
+
+  it('saves a real Revolut link, and treats an empty one as none', async () => {
+    const add = (revolut_link) => as('owner', 'post', `/api/groups/${group.id}/users`, { name: 'Carol', revolut_link })
+    expect((await add('https://revolut.me/carol')).body.revolut_link).toBe('https://revolut.me/carol')
+    expect((await add('')).body.revolut_link).toBeNull()
+  })
 })

@@ -51,6 +51,7 @@ export async function getGroup(groupId) {
 // Public read-only view: { group, users, expenses, settlements }
 export async function getInviteView(inviteCode) {
   const res = await fetch(`${BASE}/groups/invite/${encodeURIComponent(inviteCode)}`)
+  if (res.status === 429) throw new Error("Too many attempts. Please try again later.")
   if (!res.ok) throw new Error("Group not found")
   return res.json()
 }
@@ -67,6 +68,7 @@ export async function joinGroup(inviteCode) {
     headers: authHeaders(),
   })
   if (res.status === 401) throw new Error("Please log in again to join this group.")
+  if (res.status === 429) throw new Error("Too many attempts. Please try again later.")
   if (!res.ok) throw new Error("Could not join group. Please try again.")
   return res.json()
 }
