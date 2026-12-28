@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { register, login } from '../services/auth.js'
+import { loginLimits, registerLimit } from '../middleware/rateLimit.js'
 
 export const authRoutes = Router()
 
-authRoutes.post('/register', async (req, res) => {
+authRoutes.post('/register', registerLimit, async (req, res) => {
   try {
     const { name, email, password } = req.body
     if (!name || !email || !password) {
@@ -27,7 +28,7 @@ authRoutes.post('/register', async (req, res) => {
   }
 })
 
-authRoutes.post('/login', async (req, res) => {
+authRoutes.post('/login', loginLimits, async (req, res) => {
   try {
     const { email, password } = req.body
     if (!email || !password) {
