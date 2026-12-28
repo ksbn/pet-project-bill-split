@@ -1,5 +1,7 @@
 import { Router } from 'express'
 import { getSettlements, confirmSettlement, getConfirmedSettlements } from '../services/settlements.js'
+import { sendError } from '../utils/errors.js'
+import { positiveCents } from '../utils/money.js'
 
 const router = Router({ mergeParams: true })
 
@@ -19,6 +21,7 @@ router.post('/confirm', async (req, res) => {
     if (!from_name || !to_name || !amount) {
       return res.status(400).json({ error: 'from_name, to_name and amount are required' })
     }
+    positiveCents(amount)
     const confirmation = await confirmSettlement(
       Number(req.params.id),
       from_name,
@@ -27,8 +30,7 @@ router.post('/confirm', async (req, res) => {
     )
     res.status(201).json(confirmation)
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ error: 'Failed to confirm settlement' })
+    sendError(res, err, 'Failed to confirm settlement')
   }
 })
 

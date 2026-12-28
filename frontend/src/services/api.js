@@ -105,7 +105,10 @@ export async function addExpense(groupId, expenseData) {
     headers: authHeaders(),
     body: JSON.stringify(expenseData),
   })
-  if (!res.ok) throw new Error('Failed to add expense')
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.error || 'Failed to add expense')
+  }
   return res.json()
 }
 

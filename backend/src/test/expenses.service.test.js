@@ -8,7 +8,7 @@ vi.mock('../db/pool.js', () => ({
 }))
 
 import { pool } from '../db/pool.js'
-import { addExpense, getExpensesByGroup, recalculateSplits } from '../services/expenses.js'
+import { addExpense, recalculateSplits } from '../services/expenses.js'
 
 function mockClient(responses) {
   let call = 0
@@ -27,8 +27,8 @@ describe('expenses service (with mocked DB)', () => {
     const mockExpense = { id: 1, group_id: 1, paid_by: 1, title: 'Dinner', amount: '90.00' }
     mockClient([
       { rows: [] },                          // BEGIN
-      { rows: [mockExpense] },               // INSERT expense
       { rows: [{ id: 1 }, { id: 2 }] },     // SELECT users
+      { rows: [mockExpense] },               // INSERT expense
       { rows: [] },                          // INSERT split user 1
       { rows: [] },                          // INSERT split user 2
       { rows: [] },                          // COMMIT
@@ -43,6 +43,7 @@ describe('expenses service (with mocked DB)', () => {
     const mockExpense = { id: 2, group_id: 1, paid_by: 1, title: 'Pizza', amount: '90.00' }
     mockClient([
       { rows: [] },            // BEGIN
+      { rows: [{ id: 1 }, { id: 2 }] }, // SELECT users
       { rows: [mockExpense] }, // INSERT expense
       { rows: [] },            // INSERT custom split 1
       { rows: [] },            // INSERT custom split 2
@@ -55,15 +56,9 @@ describe('expenses service (with mocked DB)', () => {
   })
 
   it('throws error when custom splits do not add up to total', async () => {
-    const mockExpense = { id: 3, group_id: 1, paid_by: 1, title: 'Pizza', amount: '90.00' }
-    mockClient([
-      { rows: [] },            // BEGIN
-      { rows: [mockExpense] }, // INSERT expense
-      { rows: [] },            // ROLLBACK
-    ])
-
     const splits = [{ user_id: 1, amount: 50 }, { user_id: 2, amount: 30 }]
     await expect(addExpense(1, 1, 'Pizza', 90, splits)).rejects.toThrow('Splits must add up')
+    expect(pool.connect).not.toHaveBeenCalled()
   })
 
   it('recalculates splits for all expenses in group', async () => {
