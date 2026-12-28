@@ -44,7 +44,7 @@ npm run dev
 
 ```bash
 docker compose up -d                       # start PostgreSQL in Docker
-cp backend/.env.example backend/.env       # create your local env file
+cp backend/.env.example backend/.env       # create your local env file, then fill in JWT_SECRET
 cd backend && npm run migrate              # create tables and seed demo data
 ```
 
