@@ -125,6 +125,19 @@ describe('GroupPage — add member', () => {
     expect(screen.getByPlaceholderText('e.g. Alice')).toHaveValue('')
   })
 
+  it('explains and does not call the API for a payment link that is not Revolut', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Trip to Spain')
+    await user.type(screen.getByPlaceholderText('e.g. Alice'), 'Carol')
+    await user.type(screen.getByPlaceholderText(/revolut\.me/), 'https://evil.example/pay')
+    await user.click(screen.getByRole('button', { name: /add member/i }))
+
+    expect(await screen.findByText(/must look like https:\/\/revolut\.me/)).toBeInTheDocument()
+    expect(addUserToGroup).not.toHaveBeenCalled()
+  })
+
   it('shows a validation error and does not call the API for an invalid email', async () => {
     const user = userEvent.setup()
     renderPage()

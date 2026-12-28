@@ -29,3 +29,10 @@ export function validateAmount(amount) {
   if (!/^\d+(\.\d{1,2})?$/.test(String(amount))) return 'Amount must have at most 2 decimal places'
   return null
 }
+
+// The backend checks this again; here it only gives a quick, clear message
+export function validateRevolutLink(link) {
+  if (!link?.trim()) return null
+  if (!/^https:\/\/revolut\.me\/[^\s/]/i.test(link.trim())) return 'Revolut link must look like https://revolut.me/yourname'
+  return null
+}

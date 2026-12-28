@@ -45,3 +45,13 @@ export const registerLimit = rateLimit({
   skipFailedRequests: true,
   requestWasSuccessful: (_req, res) => [201, 409].includes(res.statusCode),
 })
+
+// Only unknown codes count, so opening real invites is never limited
+export const inviteLimit = rateLimit({
+  ...shared,
+  windowMs: 15 * MINUTE,
+  limit: 30,
+  keyGenerator: clientIp,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 404,
+})

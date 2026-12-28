@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { getToken } from "../services/token";
 import { getGroup, getGroupUsers, addUserToGroup, addExpense, getExpenses, getSettlements, recalculateSplits, deleteExpense, confirmSettlement, getConfirmedSettlements, getDonations } from "../services/api";
-import { validateMemberName, validateEmail, validateAmount } from "../utils/validate";
+import { validateMemberName, validateEmail, validateAmount, validateRevolutLink } from "../utils/validate";
 
 export default function GroupPage() {
   const { groupId } = useParams();
@@ -80,6 +80,8 @@ export default function GroupPage() {
     if (nameError) { setFormError(nameError); return; }
     const emailError = validateEmail(email);
     if (emailError) { setFormError(emailError); return; }
+    const revolutError = validateRevolutLink(revolut);
+    if (revolutError) { setFormError(revolutError); return; }
     setSubmitting(true);
     setFormError(null);
     try {

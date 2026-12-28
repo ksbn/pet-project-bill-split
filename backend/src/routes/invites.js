@@ -1,11 +1,15 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.js'
+import { inviteLimit } from '../middleware/rateLimit.js'
 import { getGroupByInviteCode, joinGroup } from '../services/groups.js'
 import { getUsersByGroup } from '../services/users.js'
 import { getExpensesByGroup } from '../services/expenses.js'
 import { getSettlements } from '../services/settlements.js'
 
 export const inviteRoutes = Router()
+
+// One shared count for viewing and joining
+inviteRoutes.use(inviteLimit)
 
 /* GET /api/groups/invite/:inviteCode: public read-only view for anyone with the link */
 inviteRoutes.get('/:inviteCode', async (req, res) => {

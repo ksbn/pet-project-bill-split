@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { getDonations, addDonation } from '../services/donations.js'
 import { requireAuth } from '../middleware/auth.js'
+import { isHttpsLink } from '../utils/links.js'
 
 export const donationRoutes = Router()
 
@@ -19,6 +20,9 @@ donationRoutes.post('/', requireAuth, async (req, res) => {
     const { org_name, org_url, description } = req.body
     if (!org_name || !org_url) {
       return res.status(400).json({ error: 'org_name and org_url are required' })
+    }
+    if (!isHttpsLink(org_url)) {
+      return res.status(400).json({ error: 'org_url must be a full https:// address' })
     }
     const donation = await addDonation(org_name, org_url, description)
     res.status(201).json(donation)

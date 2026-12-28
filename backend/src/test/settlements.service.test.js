@@ -55,4 +55,17 @@ describe('settlements service (with mocked DB)', () => {
     const settlements = await getSettlements(1)
     expect(settlements).toHaveLength(0)
   })
+
+  it.each([
+    ['https://revolut.me/alice', 'https://revolut.me/alice'],
+    ['https://evil.example/pay', null],
+    [null, null],
+  ])('shows the saved link %s as %s', async (saved, shown) => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: 1, name: 'Alice', revolut_link: saved }, { id: 2, name: 'Bob' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1, paid_by: 1, amount: '10.00' }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: 1, amount: '5.00' }, { user_id: 2, amount: '5.00' }] })
+
+    expect((await getSettlements(1))[0].revolut_link).toBe(shown)
+  })
 })
