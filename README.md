@@ -57,6 +57,7 @@ The schema is built up through migrations in `backend/migrations/`:
 - `add-donations` — donation tracking
 - `add-account-id-to-groups` — links accounts to groups
 - `add-group-members` — accounts that joined a group with its invite code
+- `enable-row-level-security` — blocks access through Supabase's own API; new tables must enable it too
 
 ### Adding a new table
 
