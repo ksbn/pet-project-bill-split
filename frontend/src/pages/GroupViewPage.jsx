@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getInviteView, joinGroup } from "../services/api";
 import { getToken } from "../services/token";
+import { describeShares } from "../utils/shares";
 
 export default function GroupViewPage() {
   const { inviteCode } = useParams();
@@ -95,12 +96,12 @@ export default function GroupViewPage() {
         <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
           {expenses.map((exp) => {
             const paidBy = users.find((u) => u.id === exp.paid_by);
-            const share = users.length > 0 ? (Number(exp.amount) / users.length).toFixed(2) : "—";
+            const shares = describeShares(exp, users);
             return (
               <li key={exp.id} className="glass" style={{ padding: "0.75rem 1rem" }}>
                 <div style={{ fontWeight: "600" }}>{exp.title} — €{exp.amount}</div>
                 <div style={{ fontSize: "0.85em", color: "var(--text-muted)" }}>
-                  paid by {paidBy?.name ?? "unknown"} · €{share} per person
+                  paid by {paidBy?.name ?? "unknown"}{shares && ` · ${shares}`}
                 </div>
               </li>
             );
@@ -112,7 +113,7 @@ export default function GroupViewPage() {
       <div className="glass section" style={{ padding: "1.5rem" }}>
         <h2 style={{ marginBottom: "1rem" }}>Settlements</h2>
         {settlements.length === 0 ? (
-          <p style={{ color: "var(--text-muted)" }}>Everyone is settled up!</p>
+          <p style={{ color: "var(--text-muted)" }}>{expenses.length === 0 ? "No expenses yet, so nobody owes anything." : "Everyone is settled up!"}</p>
         ) : (
           <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             {settlements.map((s, i) => (

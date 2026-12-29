@@ -1,7 +1,6 @@
 import { Router } from 'express'
-import { getSettlements, confirmSettlement, getConfirmedSettlements } from '../services/settlements.js'
-import { sendError } from '../utils/errors.js'
-import { positiveCents } from '../utils/money.js'
+import { getSettlements, confirmSettlement, getConfirmedSettlements, undoSettlement } from '../services/settlements.js'
+import { InputError, sendError } from '../utils/errors.js'
 
 const router = Router({ mergeParams: true })
 
@@ -17,15 +16,14 @@ router.get('/', async (req, res) => {
 
 router.post('/confirm', async (req, res) => {
   try {
-    const { from_name, to_name, amount } = req.body
-    if (!from_name || !to_name || !amount) {
-      return res.status(400).json({ error: 'from_name, to_name and amount are required' })
+    const { from_user_id, to_user_id, amount } = req.body ?? {}
+    if (!Number.isInteger(from_user_id) || !Number.isInteger(to_user_id) || !amount) {
+      throw new InputError('from_user_id, to_user_id and amount are required')
     }
-    positiveCents(amount)
     const confirmation = await confirmSettlement(
       Number(req.params.id),
-      from_name,
-      to_name,
+      from_user_id,
+      to_user_id,
       amount
     )
     res.status(201).json(confirmation)
@@ -41,6 +39,16 @@ router.get('/confirmed', async (req, res) => {
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Failed to fetch confirmed settlements' })
+  }
+})
+
+router.delete('/confirmed/:confirmationId', async (req, res) => {
+  try {
+    const { confirmationId } = req.params
+    if (!/^\d{1,9}$/.test(confirmationId)) throw new InputError('Payment not found', 404)
+    res.json(await undoSettlement(Number(req.params.id), Number(confirmationId)))
+  } catch (err) {
+    sendError(res, err, 'Failed to undo payment')
   }
 })
 

@@ -20,6 +20,41 @@ function checkSplits(splits, amountCents) {
   }
 }
 
+// Equal shares in cents. Cents that cannot be divided go to the first person.
+function evenShares(totalCents, count) {
+  const base = Math.floor(totalCents / count)
+  return Array.from({ length: count }, (_, i) => (i === 0 ? totalCents - base * (count - 1) : base))
+}
+
+// Whether saved shares came from an even split: all equal, except one person who may carry the
+// cents left over. Twice the number of people, because older splits sometimes left a cent more each.
+function isEvenSplit(shares, totalCents) {
+  if (shares.length === 0) return true
+  const sorted = [...shares].sort((a, b) => a - b)
+  const [base] = sorted
+  const largest = sorted.at(-1)
+  return sorted.slice(0, -1).every((s) => s === base)
+    && largest - base < 2 * sorted.length
+    && sorted.reduce((sum, s) => sum + s, 0) === totalCents
+}
+
+async function saveSplits(client, expense_id, splits) {
+  const saved = []
+  for (const { user_id, amount } of splits) {
+    const { rows } = await client.query(
+      'INSERT INTO expense_splits (expense_id, user_id, amount) VALUES ($1, $2, $3) RETURNING user_id, amount',
+      [expense_id, user_id, amount]
+    )
+    saved.push(...rows)
+  }
+  return saved
+}
+
+const splitEvenly = (users, totalCents) => {
+  const shares = evenShares(totalCents, users.length)
+  return users.map((u, i) => ({ user_id: u.id, amount: (shares[i] / 100).toFixed(2) }))
+}
+
 export async function addExpense(group_id, paid_by, title, amount, splits = null) {
   const amountCents = positiveCents(amount)
   if (splits !== null) checkSplits(splits, amountCents)
@@ -29,7 +64,7 @@ export async function addExpense(group_id, paid_by, title, amount, splits = null
     await client.query('BEGIN')
 
     const { rows: users } = await client.query(
-      'SELECT id FROM users WHERE group_id = $1',
+      'SELECT id FROM users WHERE group_id = $1 ORDER BY id',
       [group_id]
     )
     const members = new Set(users.map((u) => u.id))
@@ -45,32 +80,11 @@ export async function addExpense(group_id, paid_by, title, amount, splits = null
     )
     const expense = rows[0]
 
-    if (splits && splits.length > 0) {
-      for (const split of splits) {
-        await client.query(
-          'INSERT INTO expense_splits (expense_id, user_id, amount) VALUES ($1, $2, $3)',
-          [expense.id, split.user_id, split.amount]
-        )
-      }
-    } else {
-      const total = Number(amount)
-      const base = Math.floor((total / users.length) * 100) / 100
-      const remainder = Math.round((total - base * users.length) * 100)
-
-      for (let i = 0; i < users.length; i++) {
-        const share = i === 0
-          ? (base + remainder / 100).toFixed(2)
-          : base.toFixed(2)
-
-        await client.query(
-          'INSERT INTO expense_splits (expense_id, user_id, amount) VALUES ($1, $2, $3)',
-          [expense.id, users[i].id, share]
-        )
-      }
-    }
+    const saved = await saveSplits(client, expense.id,
+      splits?.length > 0 ? splits : splitEvenly(users, amountCents))
 
     await client.query('COMMIT')
-    return expense
+    return { ...expense, splits: saved }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err
@@ -81,12 +95,17 @@ export async function addExpense(group_id, paid_by, title, amount, splits = null
 
 export async function getExpensesByGroup(group_id) {
   const { rows } = await pool.query(
-    'SELECT * FROM expenses WHERE group_id = $1 ORDER BY created_at DESC',
+    `SELECT e.*, COALESCE(
+       (SELECT json_agg(json_build_object('user_id', es.user_id, 'amount', es.amount::text) ORDER BY es.user_id)
+        FROM expense_splits es WHERE es.expense_id = e.id), '[]') AS splits
+     FROM expenses e WHERE e.group_id = $1 ORDER BY e.created_at DESC`,
     [group_id]
   )
   return rows
 }
 
+// Splits even expenses again between everyone now in the group. Custom splits are someone's
+// decision, so they stay as they are.
 export async function recalculateSplits(group_id) {
   const client = await pool.connect()
   try {
@@ -100,38 +119,29 @@ export async function recalculateSplits(group_id) {
 
     // get current members
     const { rows: users } = await client.query(
-      'SELECT id FROM users WHERE group_id = $1',
+      'SELECT id FROM users WHERE group_id = $1 ORDER BY id',
       [group_id]
     )
 
     if (users.length === 0) throw new InputError('Add at least one member first')
 
+    let kept = 0
     for (const expense of expenses) {
-      // delete existing splits
-      await client.query(
-        'DELETE FROM expense_splits WHERE expense_id = $1',
+      const totalCents = Math.round(Number(expense.amount) * 100)
+      const { rows: current } = await client.query(
+        'SELECT amount FROM expense_splits WHERE expense_id = $1',
         [expense.id]
       )
-
-      // recalculate even split
-    const total = Number(expense.amount)
-    const base = Math.floor((total / users.length) * 100) / 100
-    const remainder = Math.round((total - base * users.length) * 100)
-
-    for (let i = 0; i < users.length; i++) {
-      const share = i === 0
-        ? (base + remainder / 100).toFixed(2)
-        : base.toFixed(2)
-
-      await client.query(
-        'INSERT INTO expense_splits (expense_id, user_id, amount) VALUES ($1, $2, $3)',
-        [expense.id, users[i].id, share]
-      )
+      if (!isEvenSplit(current.map((s) => Math.round(Number(s.amount) * 100)), totalCents)) {
+        kept++
+        continue
+      }
+      await client.query('DELETE FROM expense_splits WHERE expense_id = $1', [expense.id])
+      await saveSplits(client, expense.id, splitEvenly(users, totalCents))
     }
-  }
 
     await client.query('COMMIT')
-    return { recalculated: expenses.length }
+    return { recalculated: expenses.length - kept, kept }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err

@@ -105,7 +105,7 @@ describe('other expense and settlement requests', () => {
   it.each([-5, 'ten', 1.234])('refuses to confirm a payment of %s', async (amount) => {
     const before = await saved()
     const res = await send('post', `/api/groups/${group.id}/settlements/confirm`,
-      { from_name: 'Bob', to_name: 'Alice', amount })
+      { from_user_id: bob.id, to_user_id: alice.id, amount })
     expect(res.status).toBe(400)
     expect(await saved()).toEqual(before)
   })
@@ -113,7 +113,7 @@ describe('other expense and settlement requests', () => {
   it('confirms the amount the app itself suggests', async () => {
     const [s] = (await send('get', `/api/groups/${group.id}/settlements`)).body
     const res = await send('post', `/api/groups/${group.id}/settlements/confirm`,
-      { from_name: s.from, to_name: s.to, amount: s.amount })
+      { from_user_id: s.from_user_id, to_user_id: s.to_user_id, amount: s.amount })
     expect(res.status).toBe(201)
   })
 })
