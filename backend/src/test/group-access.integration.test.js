@@ -24,7 +24,8 @@ const privateRoutes = () => [
   ['delete', `/api/groups/${group.id}/expenses/${expense.id}`],
   ['get', `/api/groups/${group.id}/settlements`],
   ['get', `/api/groups/${group.id}/settlements/confirmed`],
-  ['post', `/api/groups/${group.id}/settlements/confirm`, { from_name: 'A', to_name: 'B', amount: 1 }],
+  ['post', `/api/groups/${group.id}/settlements/confirm`, { from_user_id: 1, to_user_id: 2, amount: 1 }],
+  ['delete', `/api/groups/${group.id}/settlements/confirmed/1`],
 ]
 
 const countRows = async () => {

@@ -90,7 +90,7 @@ describe('GroupViewPage', () => {
   it('lists expenses with payer name and per-person share', async () => {
     mockInviteView({
       users: baseUsers,
-      expenses: [{ id: 10, title: 'Dinner', amount: 100, paid_by: 1 }],
+      expenses: [{ id: 10, title: 'Dinner', amount: 100, paid_by: 1, splits: [{ user_id: 1, amount: '50.00' }, { user_id: 2, amount: '50.00' }] }],
     })
     renderPage()
 
@@ -111,8 +111,15 @@ describe('GroupViewPage', () => {
     expect(screen.getByText(/paid by unknown/)).toBeInTheDocument()
   })
 
-  it('shows "settled up" message when there are no settlements', async () => {
-    mockInviteView({ users: baseUsers, settlements: [] })
+  it('does not claim everyone is settled up when there are no expenses', async () => {
+    mockInviteView({ users: baseUsers })
+    renderPage()
+    expect(await screen.findByText(/nobody owes anything/i)).toBeInTheDocument()
+    expect(screen.queryByText(/settled up/i)).not.toBeInTheDocument()
+  })
+
+  it('shows "settled up" message when there are expenses and no settlements', async () => {
+    mockInviteView({ users: baseUsers, expenses: [{ id: 1, title: 'Taxi', amount: 20, paid_by: 1 }], settlements: [] })
     renderPage()
     expect(await screen.findByText(/everyone is settled up/i)).toBeInTheDocument()
   })

@@ -147,13 +147,25 @@ export async function getSettlements(groupId) {
   return res.json()
 }
 
-export async function confirmSettlement(groupId, from_name, to_name, amount) {
+export async function confirmSettlement(groupId, from_user_id, to_user_id, amount) {
   const res = await fetch(`${BASE}/groups/${groupId}/settlements/confirm`, {
     method: 'POST',
     headers: authHeaders(),
-    body: JSON.stringify({ from_name, to_name, amount }),
+    body: JSON.stringify({ from_user_id, to_user_id, amount }),
   })
-  if (!res.ok) throw new Error('Failed to confirm settlement')
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.error || 'Could not save the payment.')
+  }
+  return res.json()
+}
+
+export async function undoSettlement(groupId, confirmationId) {
+  const res = await fetch(`${BASE}/groups/${groupId}/settlements/confirmed/${confirmationId}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
+  if (!res.ok) throw new Error('Failed to undo payment')
   return res.json()
 }
 

@@ -58,6 +58,7 @@ The schema is built up through migrations in `backend/migrations/`:
 - `add-account-id-to-groups` — links accounts to groups
 - `add-group-members` — accounts that joined a group with its invite code
 - `enable-row-level-security` — blocks access through Supabase's own API; new tables must enable it too
+- `link-payments-to-members` — ties each payment to its members, so it can be subtracted from what they owe
 
 ### Adding a new table
 

@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { getToken } from "../services/token";
-import { getGroup, getGroupUsers, addUserToGroup, addExpense, getExpenses, getSettlements, recalculateSplits, deleteExpense, confirmSettlement, getConfirmedSettlements, getDonations } from "../services/api";
+import { getGroup, getGroupUsers, addUserToGroup, addExpense, getExpenses, getSettlements, recalculateSplits, deleteExpense, confirmSettlement, getConfirmedSettlements, undoSettlement, getDonations } from "../services/api";
 import { validateMemberName, validateEmail, validateAmount, validateRevolutLink } from "../utils/validate";
+import { describeShares } from "../utils/shares";
 
 export default function GroupPage() {
   const { groupId } = useParams();
@@ -17,6 +18,7 @@ export default function GroupPage() {
   const [usersLoading, setUsersLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmed, setConfirmed] = useState([]);
+  const [balancesError, setBalancesError] = useState(null);
 
   // member form
   const [name, setName] = useState("");
@@ -126,7 +128,7 @@ export default function GroupPage() {
       setExpenses((prev) => [newExpense, ...prev]);
       setExpTitle(""); setExpAmount(""); setExpPaidBy("");
       setCustomSplits({}); setSplitMode("even");
-      getSettlements(groupId).then(setSettlements).catch(() => {});
+      refreshBalances();
     } catch (err) {
       setExpFormError(err.message || "Could not add expense. Please try again.");
     } finally {
@@ -139,18 +141,31 @@ export default function GroupPage() {
     try {
       await deleteExpense(groupId, expenseId);
       setExpenses((prev) => prev.filter((e) => e.id !== expenseId));
-      getSettlements(groupId).then(setSettlements).catch(() => {});
+      refreshBalances();
     } catch {
       alert("Could not delete expense.");
     }
   }
 
+  // Never leave old balances on the page without saying so
+  async function refreshBalances() {
+    try {
+      const [s, c] = await Promise.all([getSettlements(groupId), getConfirmedSettlements(groupId)]);
+      setSettlements(s);
+      setConfirmed(c);
+      setBalancesError(null);
+    } catch {
+      setBalancesError("Could not update the balances. Please reload the page.");
+    }
+  }
+
   async function handleRecalculate() {
+    if (!confirm("Split all even expenses again between everyone now in the group? Custom splits stay as they are.")) return;
     setRecalculating(true);
     try {
       await recalculateSplits(groupId);
-      const updated = await getSettlements(groupId);
-      setSettlements(updated);
+      setExpenses(await getExpenses(groupId));
+      await refreshBalances();
     } catch {
       alert("Could not recalculate splits.");
     } finally {
@@ -175,7 +190,7 @@ export default function GroupPage() {
       });
       setExpenses((prev) => [newExpense, ...prev]);
       setDonationOrg(""); setDonationAmount("");
-      getSettlements(groupId).then(setSettlements).catch(() => {});
+      refreshBalances();
     } catch {
       setDonationError("Could not add donation. Please try again.");
     } finally {
@@ -184,13 +199,23 @@ export default function GroupPage() {
   }
 
   async function handleConfirmSettlement(s) {
-    if (!confirm(`Mark "${s.from} owes ${s.to}" as paid?`)) return;
+    if (!confirm(`Mark €${Number(s.amount).toFixed(2)} from ${s.from} to ${s.to} as paid?`)) return;
     try {
-      await confirmSettlement(groupId, s.from, s.to, s.amount);
-      setConfirmed((prev) => [...prev, { from_name: s.from, to_name: s.to, amount: s.amount }]);
-    } catch {
-      alert("Could not confirm settlement.");
+      await confirmSettlement(groupId, s.from_user_id, s.to_user_id, s.amount);
+    } catch (err) {
+      alert(err.message || "Could not save the payment.");
     }
+    refreshBalances();
+  }
+
+  async function handleUndoSettlement(payment) {
+    if (!confirm(`Undo the payment of €${Number(payment.amount).toFixed(2)} from ${payment.from_name} to ${payment.to_name}?`)) return;
+    try {
+      await undoSettlement(groupId, payment.id);
+    } catch {
+      alert("Could not undo the payment.");
+    }
+    refreshBalances();
   }
 
   if (groupLoading) return <div className="page" style={{ paddingTop: "3rem" }}>Loading group...</div>;
@@ -334,13 +359,13 @@ export default function GroupPage() {
         <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem", marginBottom: "1.5rem" }}>
           {expenses.map((exp) => {
             const paidBy = users.find((u) => u.id === exp.paid_by);
-            const share = users.length > 0 ? (Number(exp.amount) / users.length).toFixed(2) : "—";
+            const shares = describeShares(exp, users);
             return (
               <li key={exp.id} className="glass" style={{ padding: "0.75rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
                   <div style={{ fontWeight: "600" }}>{exp.title} — €{exp.amount}</div>
                   <div style={{ fontSize: "0.85em", color: "var(--text-muted)" }}>
-                    paid by {paidBy?.name ?? "unknown"} · €{share} per person
+                    paid by {paidBy?.name ?? "unknown"}{shares && ` · ${shares}`}
                   </div>
                 </div>
                 <button className="btn-danger" onClick={() => handleDeleteExpense(exp.id)}>Delete</button>
@@ -435,55 +460,68 @@ export default function GroupPage() {
         >
           {recalculating ? "🔄 Recalculating..." : " 🔄 Recalculate Splits"}
         </button>
-        {settlements.length === 0 ? (
-          <p style={{ color: "var(--text-muted)" }}>Everyone is settled up!</p>
+        {balancesError && <p role="alert" style={{ color: "#c00", marginBottom: "1rem", fontSize: "0.9em" }}>{balancesError}</p>}
+        {usersLoading ? (
+          <p style={{ color: "var(--text-muted)" }}>Loading balances...</p>
+        ) : settlements.length === 0 ? (
+          !balancesError && <p style={{ color: "var(--text-muted)" }}>
+            {expenses.length === 0 ? "No expenses yet, so nobody owes anything." : "Everyone is settled up!"}
+          </p>
         ) : (
           <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {settlements.map((s, i) => {
-              const isConfirmed = confirmed.some(
-                (c) => c.from_name === s.from && c.to_name === s.to && Number(c.amount) === Number(s.amount)
-              );
-              return (
-                <li key={i} className="glass" style={{ padding: "0.75rem 1rem", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", opacity: isConfirmed ? 0.5 : 1 }}>
-                  <div style={{ flex: 1 }}>
-                    <strong>{s.from}</strong>
-                    <span style={{ color: "var(--text-muted)" }}> owes </span>
-                    <strong>{s.to}</strong>
-                    <span style={{ color: "var(--primary)", fontWeight: "bold" }}> €{Number(s.amount).toFixed(2)}</span>
-                    {isConfirmed && <span style={{ marginLeft: "8px", color: "var(--text-muted)", fontSize: "0.85em" }}>Paid</span>}
-                  </div>
-                  <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
-                    {s.revolut_link && (
-                      <a className="btn-primary" href={s.revolut_link} target="_blank" rel="noopener noreferrer"
-                        style={{ textDecoration: "none", fontSize: "0.85em", padding: "6px 12px" }}>
-                        Pay via Revolut
-                      </a>
-                    )}
-                      {!isConfirmed && (
-                        <button 
-                          className="btn-glass" 
-                          onClick={() => handleConfirmSettlement(s)} 
-                          style={{ 
-                            background: "#ffffff", 
-                            color: "#4F6EF7", 
-                            border: "1px solid #4F6EF7", 
-                            textDecoration: "none", 
-                            display: "inline-flex", 
-                            alignItems: "center", 
-                            padding: "6px 12px",
-                            borderRadius: "6px", // Keeps it clean and rounded
-                            fontWeight: "500",
-                            cursor: "pointer"
-                          }}
-                        >
-                          Mark as paid
-                        </button>
-                      )}
-                  </div>
-                </li>
-              );
-            })}
+            {settlements.map((s) => (
+              <li key={`${s.from_user_id}-${s.to_user_id}`} className="glass" style={{ padding: "0.75rem 1rem", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
+                <div style={{ flex: 1 }}>
+                  <strong>{s.from}</strong>
+                  <span style={{ color: "var(--text-muted)" }}> owes </span>
+                  <strong>{s.to}</strong>
+                  <span style={{ color: "var(--primary)", fontWeight: "bold" }}> €{Number(s.amount).toFixed(2)}</span>
+                </div>
+                <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                  {s.revolut_link && (
+                    <a className="btn-primary" href={s.revolut_link} target="_blank" rel="noopener noreferrer"
+                      style={{ textDecoration: "none", fontSize: "0.85em", padding: "6px 12px" }}>
+                      Pay via Revolut
+                    </a>
+                  )}
+                  <button
+                    className="btn-glass"
+                    onClick={() => handleConfirmSettlement(s)}
+                    style={{
+                      background: "#ffffff",
+                      color: "#4F6EF7",
+                      border: "1px solid #4F6EF7",
+                      padding: "6px 12px",
+                      borderRadius: "6px",
+                    }}
+                  >
+                    Mark as paid
+                  </button>
+                </div>
+              </li>
+            ))}
           </ul>
+        )}
+
+        {confirmed.length > 0 && (
+          <>
+            <h3 style={{ margin: "1.5rem 0 0.75rem" }}>Payments</h3>
+            <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              {confirmed.map((c) => (
+                <li key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+                  <div>
+                    {c.from_name} paid {c.to_name} €{Number(c.amount).toFixed(2)}
+                    <div style={{ fontSize: "0.85em", color: "var(--text-muted)" }}>
+                      {new Date(c.confirmed_at).toLocaleDateString("en-GB")}
+                      {/* Saved before payments were linked to members, and the name fits more than one */}
+                      {(!c.from_user_id || !c.to_user_id) && " · not counted in the balances"}
+                    </div>
+                  </div>
+                  <button className="btn-glass" style={{ padding: "6px 12px" }} onClick={() => handleUndoSettlement(c)}>Undo</button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
 

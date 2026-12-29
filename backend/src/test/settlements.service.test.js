@@ -10,7 +10,10 @@ import { pool } from '../db/pool.js'
 import { getSettlements } from '../services/settlements.js'
 
 describe('settlements service (with mocked DB)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    pool.query.mockResolvedValue({ rows: [] }) // no payments unless a test adds them
+  })
 
   it('returns empty array when no expenses', async () => {
     pool.query
